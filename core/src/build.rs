@@ -124,7 +124,7 @@ pub fn toolchain_child_env(compiler: &Path) -> Vec<(OsString, OsString)> {
             let mut all: Vec<PathBuf> = lib_dirs.into_iter().collect();
             all.extend(std::env::split_paths(&existing));
             if let Ok(joined) = std::env::join_paths(all) {
-                envs.push((OsString::from("DYLD_LIBRARY_PATH"), joined));
+                envs.push((OsString::from("DYLD_LIBRARY_PATH"), joined.clone()));
                 envs.push((OsString::from("DYLD_FALLBACK_LIBRARY_PATH"), joined));
             }
         }
