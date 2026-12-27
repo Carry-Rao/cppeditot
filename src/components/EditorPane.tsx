@@ -234,7 +234,7 @@ export function EditorPane({
             </div>
             <div className="welcome-item">
               <strong>会解释的建议</strong>
-              <span>范围 for、布尔返回、宏改 using/inline、避免 using namespace std，每条都说明原因；性能微优化默认关闭，可读性优先。</span>
+              <span>范围 for、布尔返回、宏改 using/inline、避免 using namespace std；用 `& 1` 判断奇偶时会提示优先写 `% 2`。每条都说明原因。</span>
             </div>
             <div className="welcome-item">
               <strong>在应用内交互运行</strong>

@@ -532,7 +532,7 @@ fn branch_always_exits(node: Node) -> bool {
     }
 }
 
-fn parse_power_of_two_literal(literal: &str) -> Option<u32> {
+fn parse_integer_literal(literal: &str) -> Option<u64> {
     let trimmed = literal.trim();
     let captures = INTEGER_LITERAL_RE.captures(trimmed)?;
     let digits = captures.get(1)?.as_str().replace('\'', "");
@@ -554,12 +554,7 @@ fn parse_power_of_two_literal(literal: &str) -> Option<u32> {
     if digits.is_empty() {
         return None;
     }
-    let value = u64::from_str_radix(digits, radix).ok()?;
-    if value > 1 && value.is_power_of_two() {
-        Some(value.trailing_zeros())
-    } else {
-        None
-    }
+    u64::from_str_radix(digits, radix).ok()
 }
 
 struct Context<'a> {
@@ -1258,7 +1253,7 @@ fn suggest_macros(root: Node, ctx: &mut Context) {
     }
 }
 
-fn suggest_performance_hints(root: Node, ctx: &mut Context) {
+fn suggest_bitwise_readability(root: Node, ctx: &mut Context) {
     for_each(root, &mut |n| {
         if n.kind() != "binary_expression" {
             return;
@@ -1266,50 +1261,44 @@ fn suggest_performance_hints(root: Node, ctx: &mut Context) {
         let Some(operator) = n.child_by_field_name("operator") else {
             return;
         };
-        let op = text(operator, ctx.bytes);
-        if !matches!(op, "%" | "/" | "*") {
-            return;
-        }
-        let Some(right) = n.child_by_field_name("right") else {
-            return;
-        };
-        if right.kind() != "number_literal" {
-            return;
-        }
-        let Some(exponent) = parse_power_of_two_literal(text(right, ctx.bytes)) else {
-            return;
-        };
-        // `% 2`, `/ 2` and `* 2` are clear as written; the hint's whole purpose is
-        // performance, and a manual bit trick for them mostly hurts readability.
-        if exponent == 0 || exponent == 1 || exponent > 62 {
+        if text(operator, ctx.bytes) != "&" {
             return;
         }
         let Some(left) = n.child_by_field_name("left") else {
             return;
         };
-        let left_text = text(left, ctx.bytes).trim();
-        let suggestion = match op {
-            "%" => {
-                let mask = (1u64 << exponent) - 1;
-                format!("({left_text} & 0x{mask:x})")
+        let Some(mut right) = n.child_by_field_name("right") else {
+            return;
+        };
+        // Accept `x & 1`, `x & 0x1`, `x & 1u` and harmless extra parentheses.
+        while right.kind() == "parenthesized_expression" {
+            let mut cursor = right.walk();
+            let children: Vec<_> = right.named_children(&mut cursor).collect();
+            if children.len() != 1 {
+                break;
             }
-            "/" => format!("({left_text} >> {exponent})"),
-            "*" => format!("({left_text} << {exponent})"),
-            _ => return,
-        };
-        let warning = if op == "%" {
-            "C++ 对负数的取模结果与位掩码并不总是等价；只有确认操作数非负或无符号时才可替换。"
-        } else {
-            "对有符号负数，除法和移位、乘法和左移的结果/溢出语义并不总是等价，必须确认操作数为无符号或确定的非负数。"
-        };
+            right = children[0];
+        }
+        if right.kind() != "number_literal" {
+            return;
+        }
+        let right_text = text(right, ctx.bytes).trim();
+        if parse_integer_literal(right_text) != Some(1) {
+            return;
+        }
+        let left_text = text(left, ctx.bytes).trim();
         ctx.add(
-            "P1",
-            "位运算微优化（可选，可读性优先）",
-            format!("如果这里确实是性能热点，`{left_text} {op} {}` 也可写成 `{suggestion}`；否则请保留原写法。", text(right, ctx.bytes).trim()),
-            format!("{warning} 现代编译器通常会自动完成这类优化。直接写 `{op}` 更清楚（可读性优先）；本规则默认关闭，只有主动开启时才会提示，且不会自动应用。请先用基准测试确认收益。"),
-            WarningCategory::Performance,
+            "R1",
+            "`& 1` 可读性提示",
+            format!(
+                "这里用 `{left_text} & {right_text}` 判断奇偶时，建议写成 `{left_text} % 2`，可读性更好。"
+            ),
+            format!(
+                "现代编译器通常会把 `% 2` 优化成与 `& 1` 等价的指令，手动位运算不一定更快，但会降低可读性，也容易让人误以为这里在处理位标志。注意负数语义不同：例如 `-3 & 1` 是 1，而 `-3 % 2` 是 -1；确认 `{left_text}` 非负或本来就在判断奇偶后再替换。若这里是明确的位标志检查，请保留 `& 1` 并加注释。本规则只提示，不会自动修改。"
+            ),
+            WarningCategory::Simplify,
             (n.start_byte(), n.end_byte()),
-            None,
+            Some((n.start_byte(), n.end_byte(), format!("({left_text} % 2)"))),
             false,
         );
     });
@@ -1372,7 +1361,7 @@ pub fn analyze_source(
     suggest_endl(root, &mut ctx);
     suggest_using_namespace(root, &mut ctx);
     suggest_macros(root, &mut ctx);
-    suggest_performance_hints(root, &mut ctx);
+    suggest_bitwise_readability(root, &mut ctx);
 
     ctx.suggestions.sort_by(|a, b| {
         (a.range.start.line, a.range.start.character, &a.rule_id).cmp(&(
@@ -1532,7 +1521,8 @@ mod tests {
     }
 
     #[test]
-    fn skips_include_guards_and_two_but_hints_for_larger_power_of_two() {
+    fn bitwise_and_one_is_a_readability_hint_only() {
+        // Include guards and plain `%` arithmetic must not trigger the hint.
         let guard_src =
             "#ifndef CPPEDITOR_H\n#define CPPEDITOR_H\nint f(int x) { return x % 2; }\n#endif\n";
         let guarded = analyze_source(Some("test.hpp"), guard_src, 1);
@@ -1540,22 +1530,40 @@ mod tests {
             .suggestions
             .iter()
             .any(|s| s.rule_id.starts_with('M')));
-        assert!(
-            !guarded.suggestions.iter().any(|s| s.rule_id == "P1"),
-            "% 2 must stay as written"
-        );
+        assert!(!guarded.suggestions.iter().any(|s| s.rule_id == "R1"));
+        for src in [
+            "int f(int x) { return x % 2; }\n",
+            "int f(int x) { return x % 4; }\n",
+        ] {
+            let result = analyze_source(Some("test.cpp"), src, 1);
+            assert!(!result.suggestions.iter().any(|s| s.rule_id == "R1"));
+            // The old performance hint must not suggest rewriting `%` into bit tricks.
+            assert!(!result
+                .suggestions
+                .iter()
+                .any(|s| matches!(s.rule_id.as_str(), "P1" | "P2")));
+        }
 
-        let src = "int f(int x) { return x % 4; }\n";
-        let result = analyze_source(Some("test.cpp"), src, 1);
-        let p1 = result
-            .suggestions
-            .iter()
-            .find(|s| s.rule_id == "P1")
-            .expect("P1");
-        assert!(p1.message.contains("x & 0x3"));
-        assert!(p1.explanation.contains("可读性"));
-        assert!(p1.explanation.contains("默认关闭"));
-        assert!(!p1.auto_applicable);
+        for src in [
+            "int f(int x) { return x & 1; }\n",
+            "int f(int x) { return x & 0x1u; }\n",
+            "int f(int x) { return x & (1); }\n",
+            "int f(int x) { return (x & 1) == 0; }\n",
+        ] {
+            let result = analyze_source(Some("test.cpp"), src, 1);
+            let r1 = result
+                .suggestions
+                .iter()
+                .find(|s| s.rule_id == "R1")
+                .unwrap_or_else(|| panic!("missing R1 for {src}"));
+            assert!(r1.message.contains("可读性"));
+            assert!(r1.message.contains("x % 2"));
+            assert!(r1.explanation.contains("负数"));
+            assert!(r1.explanation.contains("不会自动修改"));
+            assert_eq!(r1.category, WarningCategory::Simplify);
+            assert_eq!(r1.edit.as_ref().expect("edit").new_text, "(x % 2)");
+            assert!(!r1.auto_applicable);
+        }
     }
 
     #[test]

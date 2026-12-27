@@ -54,8 +54,7 @@ impl Default for Settings {
             theme: "dark".into(),
             font_size: 14,
             auto_analyze: true,
-            // P1 is a readability-sensitive micro-optimisation; opt-in only.
-            disabled_rules: vec!["P1".into()],
+            disabled_rules: Vec::new(),
             clangd_path: None,
             lsp_enabled: true,
             last_workspace: None,

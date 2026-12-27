@@ -25,7 +25,7 @@ export const RULE_DEFINITIONS: { id: string; title: string; description: string 
   { id: "M2", title: "函数式宏改 inline 函数", description: "纯表达式宏可考虑改成模板 inline 函数。" },
   { id: "M3", title: "常量宏改 constexpr", description: "字面量常量宏可改成 inline constexpr。" },
   { id: "N1", title: "避免 using namespace std", description: "改成按需的 using std::xxx;" },
-  { id: "P1", title: "位运算微优化（默认关闭）", description: "可读性优先。仅对大于 2 的 2 的幂（如 %4）给出可选提示；%2、*2、/2 不会提示。" },
+  { id: "R1", title: "位运算可读性提示", description: "用 `& 1` 判断奇偶时提醒优先写 `% 2`；只提示，不自动修改。" },
 ];
 
 const WARNING_TITLES: Record<string, string> = {

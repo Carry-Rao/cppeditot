@@ -67,7 +67,7 @@ const DEFAULT_SETTINGS: Settings = {
   theme: "dark",
   fontSize: 14,
   autoAnalyze: true,
-  disabledRules: ["P1"],
+  disabledRules: [],
   clangdPath: null,
   lspEnabled: true,
   lastWorkspace: null,
