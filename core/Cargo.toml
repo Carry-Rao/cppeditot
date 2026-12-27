@@ -1,0 +1,31 @@
+[package]
+name = "cppeditor-core"
+version = "0.1.0"
+edition = "2021"
+description = "Core logic for CppEditor: toolchains, clangd LSP, diagnostics and suggestions"
+license = "MIT"
+
+[lib]
+name = "cppeditor_core"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+regex = "1"
+sha2 = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+tar = "0.4"
+xz2 = "0.1"
+tempfile = "3"
+walkdir = "2"
+tree-sitter = "0.25"
+tree-sitter-cpp = "0.23.4"
+tokio = { version = "1", features = ["process", "io-util", "sync", "rt", "rt-multi-thread", "macros", "time"] }
+url = "2"
+portable-pty = "0.9"
+
+[dev-dependencies]
+pretty_assertions = "1"

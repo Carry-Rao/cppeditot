@@ -1,0 +1,30 @@
+[package]
+name = "cppeditor"
+version = "0.1.0"
+description = "CppEditor desktop application"
+authors = ["CppEditor contributors"]
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "cppeditor_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "cppeditor"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+cppeditor-core = { path = "../core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "process", "io-util"] }
+portable-pty = "0.9"
+url = "2"
+base64 = "0.22"
+libc = "0.2"
